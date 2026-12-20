@@ -1,5 +1,7 @@
 # CamPi
 
+[Revision notes](CHANGELOG.md) · **2026.12.20** adds touch-friendly camera selection, viewer preferences, 24-hour graphs and in-app alerts.
+
 A Raspberry Pi health dashboard and local iPad viewer for compatible AXIS network cameras. Built to answer a practical question when a feed disappears — can the camera still deliver a fresh frame?
 
 The controller checks HTTP and RTSP, compares the local neighbor entry with inventory, authenticates to VAPIX and decodes video. A separate viewer streams JPEG frames to Safari. You can view up to seven feeds per page alongside health and controls, rearrange tiles and tap one for a larger view.

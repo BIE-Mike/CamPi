@@ -1,3 +1,4 @@
+import re
 import sys,ssl,threading,time,struct,secrets,json,socket,ipaddress,urllib.request as u,os
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
@@ -88,6 +89,28 @@ class H(BaseHTTPRequestHandler):
   c=SimpleCookie(self.headers.get('Cookie',''))
   if '__Host-view' not in c or not secrets.compare_digest(c['__Host-view'].value,(D/'token').read_text().strip()):return self.reply(status=401)
   cams=rows()
+  path=self.path.partition('?')[0]
+  if path.startswith('/metrics/'):
+   if not re.fullmatch(r'/metrics/[0-9]+',path):return self.reply(status=404)
+   import sqlite3,contextlib
+   try:
+    i=int(path.split('/')[-1])
+    if not 0<=i<len(cams):return self.reply(status=404)
+    row=cams[i]; ident=row['mac']; now=int(time.time()); start=now-86400
+    folder=D.parent/'data'
+    from telemetry import read
+    hist=read().get(ident,{}).get('samples',[])
+    points=[[s['at'],s.get('pcb'),s.get('signal') if s.get('interface')=='eth1' else None] for s in hist if start<=s['at']<=now]
+    last=hist[-1] if hist else {}
+    names=json.loads((folder/'radio-names.json').read_text()) if (folder/'radio-names.json').exists() else {}
+    ap=last.get('ap')
+    link='Ethernet' if last.get('interface')=='eth0' else names.get(ap,ap or 'Unknown')
+    loss=[]
+    if (D.parent/'performance.sqlite').exists():
+     with contextlib.closing(sqlite3.connect((D.parent/'performance.sqlite').as_uri()+'?mode=ro',uri=True,timeout=1)) as db:
+      loss=[[t,None if n is None else n*20] for t,n in db.execute('select t,lost from samples where mac=? and t between ? and ? order by t',(ident,start,now))]
+    return self.reply(json.dumps(dict(name=row['camera'],now=now,points=points,link=link,loss=loss,at=last.get('at'))).encode(),'application/json')
+   except (ValueError,KeyError,OSError,sqlite3.Error):return self.reply(status=503)
   if self.path=='/health':
    try:return self.reply(json.dumps(health(cams)).encode(),'application/json')
    except (OSError,ValueError,KeyError):return self.reply(status=503)
